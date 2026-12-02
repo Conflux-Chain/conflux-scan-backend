@@ -492,10 +492,13 @@ export class TokenQuoteSync {
 
     private async callAmountsOut(contractRouter: any, amount: number, path: string[]) {
         let lastError: any;
+        const confirmedEpoch = await this.cfx.getEpochNumber('latest_confirmed');
         for (let attempt = 1; attempt <= CFX_CALL_MAX_ATTEMPTS; attempt++) {
             try {
-                const confirmedEpoch = await this.cfx.getEpochNumber('latest_confirmed');
-                return await contractRouter.getAmountsOut(amount, path).call({}, confirmedEpoch);
+                // The RPC endpoint serving cfx_call can lag the endpoint serving
+                // latest_confirmed. Keep a small safety margin so the explicit
+                // state epoch is executable on lagging nodes.
+return await contractRouter.getAmountsOut(amount, path).call({}, Math.max(confirmedEpoch - 10, 0));
             } catch (error) {
                 lastError = error;
                 if (!this.isCfxEpochStateError(error) || attempt === CFX_CALL_MAX_ATTEMPTS) throw error;
