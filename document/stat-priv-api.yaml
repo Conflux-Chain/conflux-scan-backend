@@ -352,15 +352,6 @@ paths:
         200:
           $ref: '#/components/responses/OkJson'
 
-  '/ens/nameRegistrations':
-    get:
-      tags: ['ENS']
-      description: 'Get ENS name registrations.'
-      parameters:
-        - $ref: '#/components/parameters/accountAddressParam'
-      responses:
-        200:
-          $ref: '#/components/responses/OkJson'
   '/ens/resolveName':
     get:
       tags: ['ENS']
