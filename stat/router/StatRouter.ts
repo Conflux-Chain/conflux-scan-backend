@@ -749,14 +749,7 @@ function addRoute(router: Router<any, {}>, statApp: StatApp) {
     });
 
     router.get('/ens/nameRegistrations', async (ctx)=>{
-        mustBeIntParamIfPresent(ctx.request.query, 'skip', 'limit');
-        const {skip, limit} = paginateCore(ctx.request.query, {skipMax: undefined});
-
-        const data = await statApp.ensCheckerQuery.getNameRegistrations(
-            skip ? parseInt(skip) : undefined,
-            limit ? parseInt(limit) : undefined,
-        );
-        ctx.body = data
+        throw new Errors.BizError('This API has been deprecated.');
     })
 
     router.get('/ens/resolveName', async (ctx)=>{
