@@ -19,7 +19,7 @@ import {create721partition, Erc721Transfer} from "../model/Erc721Transfer";
 import {createAddressErc1155TransferTable, Erc1155Transfer} from "../model/Erc1155Transfer";
 import {AddressStat, DailyActiveAddress} from "../model/StatAddress";
 import {AbiSignature, ContractAbiSignature} from "../model/ContractInfo";
-import {addNameSymbolFailureColumn, Contract} from "../model/Contract";
+import {Contract} from "../model/Contract";
 import {
     BlockRowMark,
     createAddressTxTable,
@@ -192,7 +192,6 @@ export async function initPartialModel(sequelize) {
     FailedTx.register(sequelize)
     AddressStat.register(sequelize)
     Contract.register(sequelize)
-    addNameSymbolFailureColumn(sequelize).then()
     Hex40Map.register(sequelize)
     TraceCreateContract.register(sequelize)
     ContractDestroy.register(sequelize)
@@ -317,6 +316,10 @@ async function migDB(seq: Sequelize, transaction: Transaction) {
     // idempotent because API and stat-task processes can start at the same time.
     if (!StatApp.readonly) {
         const qi = seq.getQueryInterface();
+        await addColumnIfNotExistsV2(qi, 'contract', 'nameSymbolFailed', {
+            type: DataTypes.BOOLEAN,
+            allowNull: true,
+        }, transaction);
         await addColumnIfNotExistsV2(qi, 'token', 'priceSource', {type: DataTypes.STRING(32), allowNull: true}, transaction);
         await addColumnIfNotExistsV2(qi, 'token', 'priceUpdatedAt', {type: DataTypes.DATE, allowNull: true}, transaction);
         await addColumnIfNotExistsV2(qi, 'token', 'priceChange24h', {type: DataTypes.DOUBLE, allowNull: true}, transaction);
