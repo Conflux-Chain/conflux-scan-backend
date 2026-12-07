@@ -339,7 +339,8 @@ async function migDB(seq: Sequelize, transaction: Transaction) {
                 }
                 await seq.query(`UPDATE token_quote SET source = COALESCE(source, 'legacy'), priceUpdatedAt = COALESCE(priceUpdatedAt, updatedAt, createdAt) WHERE source IS NULL OR priceUpdatedAt IS NULL`, {transaction});
             } catch (error) {
-                if (error.parent?.code !== 'ER_NO_SUCH_TABLE') throw error;
+                if (error.parent?.code !== 'ER_NO_SUCH_TABLE' &&
+                    !error.message?.startsWith('No description found for')) throw error;
             }
         }
         await changeColumnIfNecessary(qi, 'token_quote', 'tokenId', {type: DataTypes.BIGINT, allowNull: false}, transaction);
