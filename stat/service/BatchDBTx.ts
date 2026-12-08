@@ -11,6 +11,7 @@ import {IEpochHashCfxTransfer} from "../CfxTransferSync";
 import {ITraceCreateContract} from "../model/TraceCreateContract";
 import {ESpaceHexMapAttributes} from "../model/HexMap";
 import {Transaction} from "sequelize";
+import {IPQSignature} from "../model/PQSignature";
 
 export interface IDBAction {
 	save(dbTx: Transaction): Promise<void>;
@@ -149,6 +150,7 @@ export class BatchBlockTx extends BatchDataBase{
 	addressTransactionIndex: AddressTransactionIndex[]
 	fullBlockExt: FullBlockExt[]
 	posRegArr: IPosRegister[]
+	pqSignatureArr: IPQSignature[]
 	dbActionArr: IDBAction[]
 
 	constructor() {
@@ -163,6 +165,7 @@ export class BatchBlockTx extends BatchDataBase{
 		addressTransactionIndex: AddressTransactionIndex[],
 		fullBlockExt: FullBlockExt[],
 		posRegArr: IPosRegister[],
+		pqSignatureArr: IPQSignature[],
 		dbActionArr: IDBAction[]
 	) {
 		this.failedTX.push(...failedTX)
@@ -171,6 +174,7 @@ export class BatchBlockTx extends BatchDataBase{
 		this.addressTransactionIndex.push(...addressTransactionIndex)
 		this.fullBlockExt.push(...fullBlockExt)
 		this.posRegArr.push(...posRegArr)
+		this.pqSignatureArr.push(...pqSignatureArr)
 		this.dbActionArr.push(...dbActionArr)
 
 		this.batchSize++
@@ -185,6 +189,7 @@ export class BatchBlockTx extends BatchDataBase{
 		this.addressTransactionIndex = []
 		this.fullBlockExt = []
 		this.posRegArr = []
+		this.pqSignatureArr = []
 		this.dbActionArr = []
 
 		this.batchSize = 0

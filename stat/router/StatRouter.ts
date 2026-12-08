@@ -40,6 +40,7 @@ import {AbiSignature, parseAbiStr, saveAbiSigs} from "../model/ContractInfo";
 import {AuthAction, getAuthActionInTx, listAuthAction} from "../model/EIP7702model";
 import {CONST} from "../service/common/constant";
 import { ContractQuery } from "../service/ContractQuery";
+import {PQSignature} from "../model/PQSignature";
 import {registerAdminRoutes} from './AdminRouter';
 
 const superagent = require('superagent');
@@ -222,6 +223,16 @@ function addRoute(router: Router<any, {}>, statApp: StatApp) {
             withContractInfo: true, withNameTagInfo: true, withENSInfo: true
         });
         ctx.body = result;
+    });
+    router.get('/pq-signature', async (ctx)=>{
+        const txHash = String(ctx.request.query.txHash || '').trim();
+        if (txHash && !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+            throw new Errors.ParameterError(`param <txHash> is invalid`);
+        }
+        const list = txHash
+            ? await PQSignature.findAll({where: {hash: txHash}, raw: true})
+            : await PQSignature.findAll({order: [['epoch', 'desc']], limit: 10, raw: true});
+        ctx.body = {list};
     });
 
     router.get('/tokens/list', async (ctx)=>{

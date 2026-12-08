@@ -44,6 +44,7 @@ import {safeAddErrorLog} from "../monitor/ErrorMonitor";
 import {StuckChecker} from "../monitor/Monitor";
 import {saveAuthBlockStub} from "./eip/eip7702";
 import {ISync4337txParam, pop4337data, setupEntrypointIds, sync4337txOfEpoch} from "./eip/eip4337";
+import {PQSignature} from "../model/PQSignature";
 
 // Do not care the value
 const CODE_REWIND = 20201029
@@ -509,6 +510,7 @@ export class FullBlockService {
                     diffCount(KEY_FULL_BLOCK_COUNT, -popBlockCount, dbTx),
                     diffCount(KEY_FULL_TX_COUNT, -popTx.length, dbTx),
                     PosRegister.destroy({where: {epoch: popEpochCondition}, transaction: dbTx}),
+                    PQSignature.destroy({where: {epoch: popEpochCondition}, transaction: dbTx}).then(() => undefined),
                     pop4337data(popEpochCondition, dbTx),
                 ])
             })
@@ -573,6 +575,7 @@ export class FullBlockService {
         const failedTxArr = preLoadResult.failedTX = [];
         const blockExtArr = preLoadResult.fullBlockExt = [];
         const posRegArr = preLoadResult.posRegArr = [];
+        const pqSignatureArr = preLoadResult.pqSignature = [];
         await this.powSidePosSync.checkPosRegister(posRegArr, preLoadResult.receipts, minEpochNumber, blockTime, null)
 
         for (const block of blockList) {
@@ -608,6 +611,15 @@ export class FullBlockService {
                     txInfo.dripValue = txInfo.value
                     txInfo.status = minEpochNumber === 0 ? 0 : st
                     txInfo.method = txInfo.data.substr(0, 10)
+                    if (txInfo.pqSignature) {
+                        pqSignatureArr.push({
+                            hash: txInfo.hash,
+                            epoch: minEpochNumber,
+                            scheme: txInfo.pqSignature.scheme,
+                            publicKey: txInfo.pqSignature.publicKey,
+                            signature: txInfo.pqSignature.signature,
+                        });
+                    }
                     txInfo.gasLimit = txInfo.gas // 20231215 cal gasUsedPerSecond
                     txInfo.gasPrice = txInfo.receipt?.effectiveGasPrice || txInfo.gasPrice
                     const receiptGasUsed = Number(txInfo.receipt?.gasUsed || 0);
@@ -666,7 +678,7 @@ export class FullBlockService {
         let start = Date.now();
         let {
             fullBlock: blockBeanArr, fullTransaction: executedTxArr, addressTransactionIndex: txByAddressArr,
-            failedTX: failedTxArr, fullBlockExt: blockExtArr, posRegArr, hasAuthTx,
+            failedTX: failedTxArr, fullBlockExt: blockExtArr, posRegArr, pqSignature: pqSignatureArr, hasAuthTx,
             dbActionArr,
         } = preLoadResult;
         if (hasAuthTx) {
@@ -674,7 +686,7 @@ export class FullBlockService {
         }
         const blockList = blockBeanArr;
         this.batchBlockTx.enqueue(failedTxArr, blockBeanArr, executedTxArr, txByAddressArr,
-            blockExtArr, posRegArr, dbActionArr)
+            blockExtArr, posRegArr, pqSignatureArr, dbActionArr)
         //
         let skip = false;
         const pivotBlock = blockList[blockList.length - 1];
@@ -685,7 +697,7 @@ export class FullBlockService {
         } else {
             ( {
                 fullBlock: blockBeanArr, fullTransaction: executedTxArr, addressTransactionIndex: txByAddressArr,
-                failedTX: failedTxArr, fullBlockExt: blockExtArr, posRegArr, dbActionArr,
+                failedTX: failedTxArr, fullBlockExt: blockExtArr, posRegArr, pqSignatureArr, dbActionArr,
             } = this.batchBlockTx );
         }
         //
@@ -700,6 +712,7 @@ export class FullBlockService {
                 diffCount(KEY_FULL_BLOCK_COUNT, this.batchBlockTx.fullBlock.length, dbTx).then(()=>metrics.diffBlockCntTime += Date.now() - start),
                 diffCount(KEY_FULL_TX_COUNT, this.batchBlockTx.fullTransaction.length, dbTx).then(()=>metrics.diffTxCntTime += Date.now() - start),
                 PosRegister.bulkCreate(posRegArr, {transaction: dbTx}),
+                PQSignature.bulkCreate(pqSignatureArr, {transaction: dbTx, ignoreDuplicates: true}).then(() => undefined),
                 Promise.all(dbActionArr.map(a=>(a as IDBAction).save(dbTx))),
             ])
             this.batchBlockTx.reset();

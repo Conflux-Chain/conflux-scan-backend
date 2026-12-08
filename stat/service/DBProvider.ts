@@ -98,6 +98,7 @@ import {
     createAddrAATxTable,
     UserOperationRevertReason
 } from "../model/eip4337model";
+import {createPQSignatureTable} from "../model/PQSignature";
 
 let conf
 export function createDB(config) {
@@ -156,6 +157,7 @@ export async function initPartialModel(sequelize) {
         createAddressNftTransferTable(sequelize),
         createFullBlockExtTable(sequelize),
         createAddrAATxTable(sequelize),
+        createPQSignatureTable(sequelize),
     ])
     ApiLog.register(sequelize)
     ReqAccount.register(sequelize)
