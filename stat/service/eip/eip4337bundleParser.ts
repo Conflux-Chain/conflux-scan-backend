@@ -311,7 +311,17 @@ export async function parseBundleTxByHash(
 		const innerLogs = userOpLogGroups[i] || [];
 		const {tokenTxnCount, nftTxnCount} = countTransfers(innerLogs);
 
-		const parsedUserOp = parsed4337call.userOps[i];
+		// Match the event to its calldata entry by the stable sender/nonce pair.
+		// Event order can differ from calldata order for handleAggregatedOps, so
+		// indexing userOps by the event ordinal can attach the wrong method and
+		// gas fields to the bundle-tx entry.
+		const matchedPosition = event
+			? parsed4337call.userOps.findIndex(parsedOp =>
+				parsedOp.sender?.toLowerCase() === event.sender?.toLowerCase() &&
+				parsedOp.nonce?.toString() === event.nonce?.toString()
+			)
+			: -1;
+		const parsedUserOp = parsed4337call.userOps[matchedPosition >= 0 ? matchedPosition : i];
 		const gasLimit = parsedUserOp?.isV6
 			? parsedUserOp.callGasLimit?.toString() ?? '0'
 			: unpackBytes32(parsedUserOp?.accountGasLimits).low;  // low 128 bits = callGasLimit
