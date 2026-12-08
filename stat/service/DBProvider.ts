@@ -336,6 +336,10 @@ async function migDB(seq: Sequelize, transaction: Transaction) {
         await addColumnIfNotExistsV2(qi, 'token_quote', 'peerSource', {type: DataTypes.STRING(32), allowNull: true}, transaction);
         await addColumnIfNotExistsV2(qi, 'token_quote', 'priceUpdatedAt', {type: DataTypes.DATE, allowNull: true}, transaction);
         await addColumnIfNotExistsV2(qi, 'token_quote', 'priceChange24h', {type: DataTypes.DOUBLE, allowNull: true}, transaction);
+        // Some deployments still have a legacy token_quote table whose
+        // columns were not visible to Sequelize's model sync. Verify the
+        // actual MySQL schema before backfilling data and creating indexes.
+        await ensureTokenQuoteIndexColumns(seq, transaction);
         if (isMySQL()) {
             try {
                 const quoteDescription = await qi.describeTable('token_quote');
@@ -423,6 +427,29 @@ async function migDB(seq: Sequelize, transaction: Transaction) {
     // await changeColumnIfNecessary(qi, table, 'newColumn', {
     //     type: DataTypes.STRING(512), allowNull: true,
     // });
+}
+
+async function ensureTokenQuoteIndexColumns(seq: Sequelize, transaction: Transaction): Promise<void> {
+    const requiredColumns: Record<string, string> = {
+        tokenId: 'BIGINT NULL',
+        source: 'VARCHAR(32) NULL',
+        convertSymbol: 'CHAR(10) NULL',
+    };
+    let rows: any[];
+    try {
+        rows = await seq.query('SHOW COLUMNS FROM `token_quote`', {
+            type: QueryTypes.SELECT,
+            transaction,
+        }) as any[];
+    } catch (error) {
+        if (error.parent?.code === 'ER_NO_SUCH_TABLE') return;
+        throw error;
+    }
+    const columns = new Set(rows.map(row => row.Field));
+    for (const [name, definition] of Object.entries(requiredColumns)) {
+        if (columns.has(name)) continue;
+        await seq.query(`ALTER TABLE \`token_quote\` ADD COLUMN \`${name}\` ${definition}`, {transaction});
+    }
 }
 
 async function dropEmptyTables() {
