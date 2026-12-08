@@ -455,8 +455,12 @@ export class TokenQuoteSync {
             const [amount0, amount1] = await this.callAmountsOut(contractRouter, 100000, [token0, usdtAddr]);
             const token0Decimals = await getDecimals(this.tokenTool, token0);
             if(amount0 === BigInt(0)) continue
+            // Keep the arbitrary-precision value as a decimal string. Converting
+            // small prices to a Number can produce scientific notation (for
+            // example, `9.98e-7`), which BigFixed cannot parse when upserting the
+            // quote.
             tokenPriceMap[token0] = BigFixed(amount1).div(BigFixed(amount0)).div(BigFixed(10).pow(18 - token0Decimals))
-                .toNumber();
+                .toString();
         }
 
         // forward swap
@@ -470,7 +474,7 @@ export class TokenQuoteSync {
             if(ratio1[0] === BigInt(0) || ratio2[0] === BigInt(0)) continue
             tokenPriceMap[token0] = BigFixed(ratio1[1]).div(BigFixed(ratio1[0])).div(BigFixed(10).pow(token1Decimals - token0Decimals))
                 .mul(BigFixed(ratio2[1]).div(BigFixed(ratio2[0])).div(BigFixed(10).pow(18 - token1Decimals)))
-                .toNumber();
+                .toString();
         }
 
         // backward swap
@@ -484,7 +488,7 @@ export class TokenQuoteSync {
             if(ratio1[1] === BigInt(0) || ratio2[0] === BigInt(0)) continue
             tokenPriceMap[token1] = BigFixed(ratio1[0]).div(BigFixed(ratio1[1])).div(BigFixed(10).pow(token0Decimals - token1Decimals))
                 .mul(BigFixed(ratio2[1]).div(BigFixed(ratio2[0])).div(BigFixed(10).pow(18 - token0Decimals)))
-                .toNumber();
+                .toString();
         }
 
         return tokenPriceMap;
