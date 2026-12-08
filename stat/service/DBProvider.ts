@@ -223,7 +223,7 @@ export async function initPartialModel(sequelize) {
     DailyBurntFeeStat.register(sequelize)
     ENS.register(sequelize)
 }
-export async function initModel(sequelize: Sequelize) {
+export async function initModel(sequelize: Sequelize, syncSchema = false) {
     console.log(`init models ...`)
     await initPartialModel(sequelize)
     MinerBlock.register(sequelize);
@@ -282,6 +282,13 @@ export async function initModel(sequelize: Sequelize) {
     }
     /*await checkApiLogIpField()*/
     console.log(`init models ok`);
+    await bindBundleTxModels();
+    if (!syncSchema) {
+        await migrateDB(sequelize);
+    }
+}
+
+export async function migrateDB(sequelize: Sequelize) {
     await dropEmptyTables();
     const lockName = 'conflux_scan_schema_migration';
     const transaction = await sequelize.transaction();
@@ -303,7 +310,6 @@ export async function initModel(sequelize: Sequelize) {
         await transaction.rollback();
         throw error;
     }
-    await bindBundleTxModels();
 }
 
 export function createMySql(dbConf) {
