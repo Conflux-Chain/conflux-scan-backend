@@ -55,7 +55,7 @@
     "influx": "5.9.3",
     "inspector-influx": "2.10.0",
     "inspector-metrics": "file:vendor/inspector-metrics-1.23.0-node24.tgz",
-    "js-conflux-sdk": "^2.4.12",
+    "js-conflux-sdk": "^2.7.1",
     "koa": "^2.16.4",
     "koa-bodyparser": "~4.3.0",
     "koa-helmet": "6.0.0",
