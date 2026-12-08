@@ -1,4 +1,4 @@
-import {DataTypes, Model, QueryTypes, Sequelize, UniqueConstraintError} from "sequelize";
+import {DataTypes, Model, Sequelize, UniqueConstraintError} from "sequelize";
 import {CONST} from "../service/common/constant";
 
 export interface IContract {
@@ -16,7 +16,6 @@ export interface IContract {
     nameSymbolFailed?: boolean;
     createdAt?: Date
 }
-
 export class Contract extends Model<IContract> implements IContract {
     id?: number
     epoch: number
@@ -101,14 +100,4 @@ export class ProxyVerify extends Model<IProxyVerify> implements IProxyVerify {
             transaction: dbTx
         })
     }
-}
-
-export async function addNameSymbolFailureColumn(seq: Sequelize) {
-    return seq.query(`alter table ${Contract.getTableName()} add column nameSymbolFailed bool default null`, {
-        type: QueryTypes.UPDATE
-    }).catch(e=>{
-        if (e.original?.code != 'ER_DUP_FIELDNAME') {
-            console.log(`failed to add column`, e)
-        }
-    })
 }

@@ -1,5 +1,5 @@
 import {loadConfig, StatConfig} from "./config/StatConfig";
-import {createDB, initModel} from "./service/DBProvider";
+import {createDB, initModel, migrateDB} from "./service/DBProvider";
 import {Sequelize} from "sequelize";
 import {Conflux} from "js-conflux-sdk";
 import {initOss, TokenTool} from "./service/tool/TokenTool";
@@ -40,10 +40,11 @@ export class FullEpochSync{
         StatApp.readonly = this.config.database?.readonly;
 
         this.sequelize = createDB(this.config.database);
-        await initModel(this.sequelize);
+        await initModel(this.sequelize, Boolean(this.config.database?.syncSchema));
         if (this.config.database?.syncSchema) {
             console.log(`sync model begin...`);
             await this.sequelize.sync({});
+            await migrateDB(this.sequelize);
             console.log(`sync model finished.`);
         } else {
             console.log(`skip sync db schema.`);

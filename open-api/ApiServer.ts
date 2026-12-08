@@ -2,7 +2,7 @@ import {Conflux} from "js-conflux-sdk";
 import {loadConfig, StatConfig} from "../stat/config/StatConfig";
 import {initCfxSdk, initEthSdk} from "../stat/service/common/utils";
 import {StatApp} from "../stat/StatApp";
-import {createDB, initModel} from "../stat/service/DBProvider";
+import {createDB, initModel, migrateDB} from "../stat/service/DBProvider";
 import {register} from "./router/ApiRouter";
 import {FullBlockQuery} from "../stat/service/FullBlockQuery";
 import {Crc20TransferQuery} from "../stat/service/Crc20TransferQuery";
@@ -92,8 +92,9 @@ export class ApiServer {
 
         StatApp.readonly = config.database.readonly
         const sequelize = createDB(config.database)
-        await initModel(sequelize)
+        await initModel(sequelize, true)
         await sequelize.sync({})
+        await migrateDB(sequelize)
 
         StatApp.isEVM = await KV.getSwitch(IS_EVM2);
 

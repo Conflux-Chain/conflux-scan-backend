@@ -19,7 +19,7 @@ import {create721partition, Erc721Transfer} from "../model/Erc721Transfer";
 import {createAddressErc1155TransferTable, Erc1155Transfer} from "../model/Erc1155Transfer";
 import {AddressStat, DailyActiveAddress} from "../model/StatAddress";
 import {AbiSignature, ContractAbiSignature} from "../model/ContractInfo";
-import {addNameSymbolFailureColumn, Contract} from "../model/Contract";
+import {Contract} from "../model/Contract";
 import {
     BlockRowMark,
     createAddressTxTable,
@@ -192,7 +192,6 @@ export async function initPartialModel(sequelize) {
     FailedTx.register(sequelize)
     AddressStat.register(sequelize)
     Contract.register(sequelize)
-    addNameSymbolFailureColumn(sequelize).then()
     Hex40Map.register(sequelize)
     TraceCreateContract.register(sequelize)
     ContractDestroy.register(sequelize)
@@ -224,7 +223,7 @@ export async function initPartialModel(sequelize) {
     DailyBurntFeeStat.register(sequelize)
     ENS.register(sequelize)
 }
-export async function initModel(sequelize: Sequelize) {
+export async function initModel(sequelize: Sequelize, syncSchema = false) {
     console.log(`init models ...`)
     await initPartialModel(sequelize)
     MinerBlock.register(sequelize);
@@ -283,6 +282,13 @@ export async function initModel(sequelize: Sequelize) {
     }
     /*await checkApiLogIpField()*/
     console.log(`init models ok`);
+    await bindBundleTxModels();
+    if (!syncSchema) {
+        await migrateDB(sequelize);
+    }
+}
+
+export async function migrateDB(sequelize: Sequelize) {
     await dropEmptyTables();
     const lockName = 'conflux_scan_schema_migration';
     const transaction = await sequelize.transaction();
@@ -304,7 +310,6 @@ export async function initModel(sequelize: Sequelize) {
         await transaction.rollback();
         throw error;
     }
-    await bindBundleTxModels();
 }
 
 export function createMySql(dbConf) {
@@ -317,6 +322,10 @@ async function migDB(seq: Sequelize, transaction: Transaction) {
     // idempotent because API and stat-task processes can start at the same time.
     if (!StatApp.readonly) {
         const qi = seq.getQueryInterface();
+        await addColumnIfNotExistsV2(qi, 'contract', 'nameSymbolFailed', {
+            type: DataTypes.BOOLEAN,
+            allowNull: true,
+        }, transaction);
         await addColumnIfNotExistsV2(qi, 'token', 'priceSource', {type: DataTypes.STRING(32), allowNull: true}, transaction);
         await addColumnIfNotExistsV2(qi, 'token', 'priceUpdatedAt', {type: DataTypes.DATE, allowNull: true}, transaction);
         await addColumnIfNotExistsV2(qi, 'token', 'priceChange24h', {type: DataTypes.DOUBLE, allowNull: true}, transaction);
@@ -336,7 +345,8 @@ async function migDB(seq: Sequelize, transaction: Transaction) {
                 }
                 await seq.query(`UPDATE token_quote SET source = COALESCE(source, 'legacy'), priceUpdatedAt = COALESCE(priceUpdatedAt, updatedAt, createdAt) WHERE source IS NULL OR priceUpdatedAt IS NULL`, {transaction});
             } catch (error) {
-                if (error.parent?.code !== 'ER_NO_SUCH_TABLE') throw error;
+                if (error.parent?.code !== 'ER_NO_SUCH_TABLE' &&
+                    !error.message?.startsWith('No description found for')) throw error;
             }
         }
         await changeColumnIfNecessary(qi, 'token_quote', 'tokenId', {type: DataTypes.BIGINT, allowNull: false}, transaction);

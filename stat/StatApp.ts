@@ -1,5 +1,5 @@
 import {StatConfig} from "./config/StatConfig";
-import {createDB, initModel} from "./service/DBProvider";
+import {createDB, initModel, migrateDB} from "./service/DBProvider";
 import {Sequelize} from "sequelize";
 import {TxnSync} from "./service/TxnSync";
 import {RankService} from "./service/RankService";
@@ -80,12 +80,13 @@ export class StatApp{
         this.sequelize = createDB(this.config.database);
         const {sequelize} = this;
         await Promise.all([
-            initModel(sequelize),
+            initModel(sequelize, Boolean(this.config.database?.syncSchema)),
             initOss(this.config.oss)
         ])
         if (this.config.database?.syncSchema) {
             console.log(`sync model begin.`)
             await sequelize.sync({});
+            await migrateDB(sequelize);
         } else {
             console.log(`skip sync db schema.`)
         }

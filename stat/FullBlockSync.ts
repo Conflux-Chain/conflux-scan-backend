@@ -1,6 +1,6 @@
 import {redirectLog} from "./service/tool/LoggerConfig";
 import {loadConfig, NoCoreSpace, StatConfig} from "./config/StatConfig";
-import {autoAddPartition, createDB, initModel} from "./service/DBProvider";
+import {autoAddPartition, createDB, initModel, migrateDB} from "./service/DBProvider";
 import {format} from "js-conflux-sdk";
 import {FullBlockService} from "./service/FullBlockService";
 import {FullBlock, loadMaxBlockEpoch} from "./model/FullBlock";
@@ -40,10 +40,11 @@ export async function run() {
     PowSidePosSync.POS_CONTRACT_VERBOSE = format.address(PowSidePosSync.POS_CONTRACT_HEX, cfx.networkId, true)
 
     let seq = createDB(config.database)
-    await initModel(seq)
+    await initModel(seq, Boolean(config.database?.syncSchema))
     if (config.database?.syncSchema) {
         console.log(`sync model begin...`);
         await seq.sync({})
+        await migrateDB(seq)
         console.log(`sync model finished.`);
     } else {
         console.log(`skip sync db schema.`);

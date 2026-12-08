@@ -28,7 +28,7 @@ import {loadConfig, StatConfig} from "../../config/StatConfig"
 import {redirectLog} from "../tool/LoggerConfig"
 import {StatApp} from "../../StatApp"
 import {registerProcessHook, sleep} from "../tool/ProcessTool"
-import {createDB, getSlaveStatus, initModel} from "../DBProvider"
+import {createDB, getSlaveStatus, initModel, migrateDB} from "../DBProvider"
 import {doHeartBeat, KEY_PRUNE} from "../../model/HeartBeat"
 import {listenPort} from "../../monitor/serverApi";
 import { StuckChecker } from "../../monitor/Monitor"
@@ -361,10 +361,11 @@ async function start(opts: any) {
 
     StatApp.readonly = config.database.readonly
     const sequelize = createDB(config.database)
-    await initModel(sequelize)
+    await initModel(sequelize, Boolean(config.database?.syncSchema))
     if (config.database?.syncSchema) {
         console.log(`sync model begin...`)
         await sequelize.sync({})
+        await migrateDB(sequelize)
         console.log(`sync model finished.`)
     } else {
         console.log(`skip sync db schema.`)
