@@ -321,10 +321,14 @@ export async function parseBundleTxByHash(
 				parsedOp.nonce?.toString() === event.nonce?.toString()
 			)
 			: -1;
-		const parsedUserOp = parsed4337call.userOps[matchedPosition >= 0 ? matchedPosition : i];
-		const gasLimit = parsedUserOp?.isV6
-			? parsedUserOp.callGasLimit?.toString() ?? '0'
-			: unpackBytes32(parsedUserOp?.accountGasLimits).low;  // low 128 bits = callGasLimit
+		const parsedUserOp = matchedPosition >= 0
+			? parsed4337call.userOps[matchedPosition]
+			: undefined;
+		const gasLimit = parsedUserOp
+			? parsedUserOp.isV6
+				? parsedUserOp.callGasLimit?.toString() ?? '0'
+				: unpackBytes32(parsedUserOp.accountGasLimits).low // low 128 bits = callGasLimit
+			: '0';
 		const method = parsedUserOp?.parsedUserOp?.method ?? '';
 		const internalTxnCount = parsedUserOp?.parsedUserOp?.rawParamArr?.length ?? 0;
 		const sender = toChecksumHex(event?.sender);
