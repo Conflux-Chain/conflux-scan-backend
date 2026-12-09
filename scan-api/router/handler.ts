@@ -41,10 +41,11 @@ export async function handleAATxDetail(
       ? (cfx as any).getBlockByHash(parsed.receipt.blockHash)
       : Promise.resolve(null);
     const position = aaTx.position ?? -1;
+    const tracePosition = aaTx.tracePosition ?? -1;
     if (position >= 0) {
       const [logRange, traceArray, allTokenTransfers, block] = await Promise.all([
         getAAOpLogRange(cfx, bundleTxHash, position, parsed?.receipt),
-        getAAOpFlatTraces(cfx, bundleTxHash, position),
+        tracePosition >= 0 ? getAAOpFlatTraces(cfx, bundleTxHash, tracePosition) : Promise.resolve([]),
         confluxService.getTransactionTokenTransferArray(bundleTxHash),
         blockFetch,
       ]);

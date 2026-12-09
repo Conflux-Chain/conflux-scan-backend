@@ -357,6 +357,7 @@ export async function getAATxDetail(cfx: Conflux, userOpHash: string): Promise<A
                 bundleEffectiveGasPrice: matchedOp.bundleEffectiveGasPrice ?? '0',
                 accountGasLimits:        matchedOp.accountGasLimits ?? '0x',
                 actualGasUsed:           matchedOp.actualGasUsed,
+                tracePosition:           matchedOp.tracePosition,
             });
         }
     }

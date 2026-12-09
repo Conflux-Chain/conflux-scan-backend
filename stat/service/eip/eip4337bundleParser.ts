@@ -17,6 +17,8 @@ export interface IAAOpDetail {
 	method: string;
 	/** Zero-based index of this user op within the bundle. */
 	position: number;
+	/** Zero-based calldata/innerHandleOp index used to select execution traces. */
+	tracePosition: number;
 	/** Sender (smart account) address in checksum hex format. */
 	from: string;
 	/**
@@ -129,6 +131,7 @@ async function buildFailedUserOps(
 			userOpHash: opHash,
 			method: parsedOp.parsedUserOp?.method ?? '',
 			position: i,
+			tracePosition: i,
 			from: toChecksumHex(parsedOp.sender),
 			internalTxnCount: parsedOp.parsedUserOp?.rawParamArr?.length ?? 0,
 			tokenTxnCount: 0,
@@ -339,6 +342,7 @@ export async function parseBundleTxByHash(
 			userOpHash: opHash,
 			method,
 			position: i,
+			tracePosition: matchedPosition,
 			from: sender,
 			internalTxnCount,
 			tokenTxnCount,
