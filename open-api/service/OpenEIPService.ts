@@ -62,10 +62,27 @@ export async function list4337Tx(ctx) {
     const cfx = getCfxSdk();
     const parsedByHash = new Map<string, ReturnType<typeof parseBundleTxByHash>>();
     const parseErrors = new Map<string, string>();
+    let resolvedMethods = 0;
+    let unmatchedMethods = 0;
+    const missingMethodRows = result.list.filter(row => !row.method);
+    console.info('[AA method enrichment] start', {
+        total: result.list.length,
+        existing: result.list.length - missingMethodRows.length,
+        missing: missingMethodRows.length,
+    });
     await Promise.all(result.list.map(async row => {
-        if (row.method || !row.txHash) return;
+        if (row.method) return;
+        if (!row.txHash) {
+            unmatchedMethods++;
+            console.info('[AA method enrichment] missing bundle tx hash', {userOpHash: row.userOpHash});
+            return;
+        }
         let parsed = parsedByHash.get(row.txHash);
         if (!parsed) {
+            console.info('[AA method enrichment] parsing bundle', {
+                txHash: row.txHash,
+                userOpHash: row.userOpHash,
+            });
             // A historical transaction may no longer be available from the
             // RPC node, or its calldata may be malformed. Keep the list
             // response usable and leave that row's method empty in either
@@ -84,8 +101,28 @@ export async function list4337Tx(ctx) {
         const userOp = bundle?.userOps.find(op =>
             op.userOpHash.toLowerCase() === row.userOpHash.toLowerCase()
         );
-        if (userOp?.method) row.method = userOp.method;
+        if (userOp?.method) {
+            row.method = userOp.method;
+            resolvedMethods++;
+            console.info('[AA method enrichment] resolved', {
+                txHash: row.txHash,
+                userOpHash: row.userOpHash,
+                method: row.method,
+            });
+        } else {
+            unmatchedMethods++;
+            console.info('[AA method enrichment] no matching method', {
+                txHash: row.txHash,
+                userOpHash: row.userOpHash,
+                parsed: Boolean(bundle),
+            });
+        }
     }));
+    console.info('[AA method enrichment] complete', {
+        resolved: resolvedMethods,
+        unmatched: unmatchedMethods,
+        parseErrors: parseErrors.size,
+    });
 
     setBody(ctx, {...result, listLimit: SKIP_MAX});
 }
