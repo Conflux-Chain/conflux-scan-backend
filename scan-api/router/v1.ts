@@ -26,7 +26,7 @@ import {fmtAddr} from "../../stat/StatApp";
 import {Errors} from "../../stat/service/common/LogicError";
 import {HomepageDashboard} from "../../stat/service/HomepageDashboard";
 import {ConfigInstance} from "../../stat/config/StatConfig";
-import {getBundleTxHashForUserOp, extractAAOpTraceNode, getAAOpLogRange} from "../../stat/service/eip/eip4337bundleParser";
+import {getBundleTxHashForUserOp, extractAAOpTraceNode, getAAOpLogRange, parseBundleTxByHash} from "../../stat/service/eip/eip4337bundleParser";
 import {getAAOpPosition} from "../../stat/service/eip/eip4337query";
 import {handleAATxDetail} from "./handler";
 
@@ -1069,16 +1069,21 @@ router_get(router,'/transferTree/:transactionHash',
   }),
 
   async function ({transactionHash, txType}) {
-    const {app: {service: {accountQuery, conflux}}} = this as ScanCtx;
+    const {app: {cfx, service: {accountQuery, conflux}}} = this as ScanCtx;
 
     let realTxHash = transactionHash;
     let aaOpPosition = -1;
+    let aaTracePosition = -1;
 
     if (txType === 'aa') {
       realTxHash = await getBundleTxHashForUserOp(transactionHash);
       if (!realTxHash) return {};
       aaOpPosition = await getAAOpPosition(transactionHash);
       if (aaOpPosition < 0) return {};
+      const parsed = await parseBundleTxByHash(cfx, realTxHash, {targetUserOpHash: transactionHash});
+      aaTracePosition = parsed?.userOps.find(op =>
+        op.userOpHash.toLowerCase() === transactionHash.toLowerCase()
+      )?.tracePosition ?? -1;
     }
 
     const result = await conflux.getTransactionTrace(realTxHash, true);
@@ -1092,8 +1097,8 @@ router_get(router,'/transferTree/:transactionHash',
       withNameTagInfo: true
     });
 
-    if (txType === 'aa' && aaOpPosition >= 0) {
-      const opNode = extractAAOpTraceNode(result.traceTree, aaOpPosition);
+    if (txType === 'aa' && aaTracePosition >= 0) {
+      const opNode = extractAAOpTraceNode(result.traceTree, aaTracePosition);
       result.traceTree = opNode ? [opNode] : [];
     }
 
