@@ -65,7 +65,14 @@ export async function list4337Tx(ctx) {
         if (row.method || !row.txHash) return;
         let parsed = parsedByHash.get(row.txHash);
         if (!parsed) {
-            parsed = parseBundleTxByHash(cfx, row.txHash);
+            // A historical transaction may no longer be available from the
+            // RPC node, or its calldata may be malformed. Keep the list
+            // response usable and leave that row's method empty in either
+            // case instead of rejecting the whole request.
+            parsed = parseBundleTxByHash(cfx, row.txHash).catch(error => {
+                console.warn(`Failed to enrich AA tx method for ${row.txHash}`, error?.message || error);
+                return null;
+            });
             parsedByHash.set(row.txHash, parsed);
         }
         const bundle = await parsed;
