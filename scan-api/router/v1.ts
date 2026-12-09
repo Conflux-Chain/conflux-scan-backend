@@ -1097,8 +1097,10 @@ router_get(router,'/transferTree/:transactionHash',
       withNameTagInfo: true
     });
 
-    if (txType === 'aa' && aaTracePosition >= 0) {
-      const opNode = extractAAOpTraceNode(result.traceTree, aaTracePosition);
+if (txType === 'aa') {
+      const opNode = aaTracePosition >= 0
+        ? extractAAOpTraceNode(result.traceTree, aaTracePosition)
+        : null;
       result.traceTree = opNode ? [opNode] : [];
     }
 
