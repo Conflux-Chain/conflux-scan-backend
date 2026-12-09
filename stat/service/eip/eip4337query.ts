@@ -20,6 +20,7 @@ export interface AATxQueryResult extends IAATx {
     bundlerHex: string;      // hex address from Hex40Map
     entryPointHex: string;   // hex address from Hex40Map
     txHash?: string;         // bundle tx hash (from joined BundleTx)
+    tracePosition?: number;  // calldata/innerHandleOp index for trace lookup
     failedReason?: string;
     // deep fields — populated only by getAATxDetail
     verificationGasLimit?: string;
@@ -357,6 +358,7 @@ export async function getAATxDetail(cfx: Conflux, userOpHash: string): Promise<A
                 bundleEffectiveGasPrice: matchedOp.bundleEffectiveGasPrice ?? '0',
                 accountGasLimits:        matchedOp.accountGasLimits ?? '0x',
                 actualGasUsed:           matchedOp.actualGasUsed,
+                tracePosition:           matchedOp.tracePosition,
             });
         }
     }

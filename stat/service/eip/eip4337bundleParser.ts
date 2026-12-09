@@ -17,6 +17,8 @@ export interface IAAOpDetail {
 	method: string;
 	/** Zero-based index of this user op within the bundle. */
 	position: number;
+	/** Zero-based calldata/innerHandleOp index used to select execution traces. */
+	tracePosition: number;
 	/** Sender (smart account) address in checksum hex format. */
 	from: string;
 	/**
@@ -129,6 +131,7 @@ async function buildFailedUserOps(
 			userOpHash: opHash,
 			method: parsedOp.parsedUserOp?.method ?? '',
 			position: i,
+			tracePosition: i,
 			from: toChecksumHex(parsedOp.sender),
 			internalTxnCount: parsedOp.parsedUserOp?.rawParamArr?.length ?? 0,
 			tokenTxnCount: 0,
@@ -311,10 +314,24 @@ export async function parseBundleTxByHash(
 		const innerLogs = userOpLogGroups[i] || [];
 		const {tokenTxnCount, nftTxnCount} = countTransfers(innerLogs);
 
-		const parsedUserOp = parsed4337call.userOps[i];
-		const gasLimit = parsedUserOp?.isV6
-			? parsedUserOp.callGasLimit?.toString() ?? '0'
-			: unpackBytes32(parsedUserOp?.accountGasLimits).low;  // low 128 bits = callGasLimit
+		// Match the event to its calldata entry by the stable sender/nonce pair.
+		// Event order can differ from calldata order for handleAggregatedOps, so
+		// indexing userOps by the event ordinal can attach the wrong method and
+		// gas fields to the bundle-tx entry.
+		const matchedPosition = event
+			? parsed4337call.userOps.findIndex(parsedOp =>
+				parsedOp.sender?.toLowerCase() === event.sender?.toLowerCase() &&
+				parsedOp.nonce?.toString() === event.nonce?.toString()
+			)
+			: -1;
+		const parsedUserOp = matchedPosition >= 0
+			? parsed4337call.userOps[matchedPosition]
+			: undefined;
+		const gasLimit = parsedUserOp
+			? parsedUserOp.isV6
+				? parsedUserOp.callGasLimit?.toString() ?? '0'
+				: unpackBytes32(parsedUserOp.accountGasLimits).low // low 128 bits = callGasLimit
+			: '0';
 		const method = parsedUserOp?.parsedUserOp?.method ?? '';
 		const internalTxnCount = parsedUserOp?.parsedUserOp?.rawParamArr?.length ?? 0;
 		const sender = toChecksumHex(event?.sender);
@@ -325,6 +342,7 @@ export async function parseBundleTxByHash(
 			userOpHash: opHash,
 			method,
 			position: i,
+			tracePosition: matchedPosition,
 			from: sender,
 			internalTxnCount,
 			tokenTxnCount,

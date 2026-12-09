@@ -182,9 +182,22 @@ async function buildRevertReason(log, bundler: IBundleData, blockTime: Date) {
 }
 
 async function buildAATx(event: IUserOperationEvent, blockTime: Date, parsed4337call: I4337call, bundler: IBundleData) {
+	// UserOperationEvent logs are not a reliable source of the operation's
+	// position in the calldata (for example, handleAggregatedOps can emit
+	// events in a different order). Match the event to its decoded user op by
+	// the unique sender/nonce pair before copying method information. Keep the
+	// persisted position as the event ordinal: trace and query consumers use it
+	// to locate the corresponding event/innerHandleOp, rather than a calldata
+	// index.
+	const matchedPosition = parsed4337call?.userOps?.findIndex(op =>
+		op.sender?.toLowerCase() === event.sender?.toLowerCase() &&
+		op.nonce?.toString() === event.nonce?.toString()
+	);
 	const position = bundler.aaTxArr.length;
 	const userOp = await buildAATxDBModel(event, blockTime, position);
-	const parsed7702call = parsed4337call?.userOps?.[position]?.parsedUserOp;
+	const parsed7702call = matchedPosition >= 0
+		? parsed4337call.userOps[matchedPosition]?.parsedUserOp
+		: undefined;
 	userOp.method7702 = parsed7702call?.method ?? '';
 	userOp.methods = await build7702methodIds(parsed7702call, blockTime);
 	bundler.hasData = true;
