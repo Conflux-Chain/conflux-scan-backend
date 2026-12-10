@@ -55,6 +55,38 @@ export async function list4337Tx(ctx) {
 
     await fillAATxMethodInfo(result.list);
 
+    // Older AA rows may have been indexed before EIP-7702 method extraction
+    // was added, leaving method7702 empty. Resolve only those rows from the
+    // bundle calldata so the list endpoint agrees with bundle-tx without
+    // requiring a historical resync.
+    const cfx = getCfxSdk();
+    const parsedByHash = new Map<string, ReturnType<typeof parseBundleTxByHash>>();
+    const parseErrors = new Map<string, string>();
+    await Promise.all(result.list.map(async row => {
+        if (row.method || !row.txHash) return;
+        let parsed = parsedByHash.get(row.txHash);
+        if (!parsed) {
+            // A historical transaction may no longer be available from the
+            // RPC node, or its calldata may be malformed. Keep the list
+            // response usable and leave that row's method empty in either
+            // case instead of rejecting the whole request.
+            parsed = parseBundleTxByHash(cfx, row.txHash).catch(error => {
+                const message = error?.message || String(error);
+                parseErrors.set(row.txHash, message);
+                console.warn(`Failed to enrich AA tx method for ${row.txHash}`, message);
+                return null;
+            });
+            parsedByHash.set(row.txHash, parsed);
+        }
+        const bundle = await parsed;
+        const parseError = parseErrors.get(row.txHash);
+        if (parseError) row.methodError = parseError;
+        const userOp = bundle?.userOps.find(op =>
+            op.userOpHash.toLowerCase() === row.userOpHash.toLowerCase()
+        );
+        if (userOp?.method) row.method = userOp.method;
+    }));
+
     setBody(ctx, {...result, listLimit: SKIP_MAX});
 }
 
