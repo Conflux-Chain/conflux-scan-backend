@@ -67,6 +67,21 @@ const VERIFY_RATE_LIMIT_DELAY_MS = 30_000;
 const VERIFY_RATE_LIMIT_MAX_DELAY_MS = 15 * 60_000;
 const VERIFY_RATE_LIMIT_ALERT_AFTER_MS = 5 * 60_000;
 const METHOD_SELECTOR_REGEX = /^0x[0-9a-fA-F]{8}$/;
+function parseVerificationJsonInput(sourceCode: string): any {
+    let input: any;
+    try {
+        input = JSON.parse(sourceCode);
+    } catch (error) {
+        if (error instanceof SyntaxError) {
+            throw new Errors.ParameterError('sourceCode must be valid standard JSON input');
+        }
+        throw error;
+    }
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+        throw new Errors.ParameterError('sourceCode must be a standard JSON input object');
+    }
+    return input;
+}
 const ZERO_LABS_PROXY_BEACON_MAP = {
     "0xea224dbb52f57752044c0c86ad50930091f561b9":"0x0e9cc1be1060e3dd036f16977a186a8185acc513",
     "0x712a30816a8756c8fdb78de63db55aa70d3cf3b4":"0x335ae8961fface946c25900aa689d793dc3ff1bf",
@@ -1064,9 +1079,17 @@ export class ContractQuery {
             const versions = await this.listSolcVersions();
             compilerVersion = checkSolcVersion(compilerVersion, versions);
             if (codeFormat === CONST.CONTRACT_CODE_FORMAT_INFO.SOLIDITY_STANDARD_JSON_INPUT.code) {
-                jsonInput = JSON.parse(sourceCode);
-                optimizationUsed = jsonInput.settings.optimizer.enabled;
-                runs = jsonInput.settings.optimizer.runs;
+                jsonInput = parseVerificationJsonInput(sourceCode);
+                const settings = jsonInput.settings;
+                if (settings != null && (typeof settings !== 'object' || Array.isArray(settings))) {
+                    throw new Errors.ParameterError('sourceCode.settings must be an object');
+                }
+                const optimizer = settings?.optimizer;
+                if (optimizer != null && (typeof optimizer !== 'object' || Array.isArray(optimizer))) {
+                    throw new Errors.ParameterError('sourceCode.settings.optimizer must be an object');
+                }
+                optimizationUsed = optimizer?.enabled;
+                runs = optimizer?.runs;
             }
             const optimize = checkSolcOptimization(optimizationUsed, runs);
             optimizationUsed = optimize.optimizationUsed;
@@ -1079,8 +1102,12 @@ export class ContractQuery {
             const versions = await this.listVyperVersions();
             compilerVersion = checkVyperVersion(compilerVersion, versions);
             if (codeFormat === CONST.CONTRACT_CODE_FORMAT_INFO.VYPER_JSON.code) {
-                jsonInput = JSON.parse(sourceCode);
-                optimizationUsed = jsonInput.settings.optimize;
+                jsonInput = parseVerificationJsonInput(sourceCode);
+                const settings = jsonInput.settings;
+                if (settings != null && (typeof settings !== 'object' || Array.isArray(settings))) {
+                    throw new Errors.ParameterError('sourceCode.settings must be an object');
+                }
+                optimizationUsed = settings?.optimize;
             }
             optimizationUsed = checkVyperOptimization(optimizationUsed);
             const fqn = splitFullyQualifiedName(fullQualifiedName);
@@ -1096,7 +1123,7 @@ export class ContractQuery {
             const versions = await this.listFeVersions();
             compilerVersion = checkFeVersion(compilerVersion, versions);
             if (codeFormat === CONST.CONTRACT_CODE_FORMAT_INFO.FE_JSON.code) {
-                jsonInput = JSON.parse(sourceCode);
+                jsonInput = parseVerificationJsonInput(sourceCode);
             }
             const fqn = splitFullyQualifiedName(fullQualifiedName);
             contractPath = fqn.contractPath;
