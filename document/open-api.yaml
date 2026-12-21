@@ -1683,6 +1683,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/StringArray"
 components:
+  securitySchemes:
+    ApiKeyQuery:
+      type: apiKey
+      in: query
+      name: apiKey
+      description: API key in query string
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: apiKey
+      description: API key in header
   schemas:
     ResponseBase:
       type: object

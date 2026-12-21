@@ -20,6 +20,7 @@
     "sdk-evm": "rm -rf ./document/openapi-sdk-evm-ts/ | openapi-generator-cli generate -i ./document/espace-open-api.yaml -g typescript-axios -o ./document/openapi-sdk-evm-ts/ --skip-validate-spec --additional-properties=npmName=@conflux-lib/openapi-sdk-evm,npmVersion=1.0.0,npmRepository=https://registry.npmjs.org/,supportsES6=true",
     "sdk-core-doc": "openapi-generator-cli generate -i ./document/open-api.yaml -g markdown -o ./document/openapi-sdk-core-ts/ --skip-validate-spec",
     "sdk-evm-doc": "openapi-generator-cli generate -i ./document/espace-open-api.yaml -g markdown -o ./document/openapi-sdk-evm-ts/ --skip-validate-spec",
+    "test:openapi": "node ./scripts/validate-openapi-contracts.js",
     "api": "node ./scan-api/starter.js",
     "open_api": "node ./open-api/ApiServer.js",
     "compiler": "node ./scan-compiler",
