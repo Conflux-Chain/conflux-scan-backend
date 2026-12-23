@@ -76,7 +76,7 @@
     "proxy-agent": "^8.0.2",
     "rate-limiter-flexible": "2.3.7",
     "ratelimiter": "~3.4.1",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "sequelize": "^6.37.8",
     "solc": "^0.8.37",
     "superagent": "10.2.2",
