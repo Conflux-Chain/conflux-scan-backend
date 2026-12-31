@@ -8,15 +8,18 @@ import {CONST} from "../common/constant";
 export async function getNFTMeta(cfx, address, tokenId, userGateway, method) {
     const rawURI = await getTokenURI(cfx, address, tokenId, method);
     const gatewayURI = normalizeIpfsURI(rawURI, userGateway);
-    const rawMeta = await getMetadataByURI(gatewayURI);
+    const rawMeta = await getMetadataByURI(gatewayURI, rawURI);
 
     let meta;
     try {
         meta = typeof rawMeta === "object" ? rawMeta : JSON.parse(rawMeta);
-    } catch (e) {
-        throw new Errors.ParseNFTMetadataError(`parse metadata of NFT occurs ${e.message}`);
+    } catch {
+        throw new Errors.ParseNFTMetadataError('Invalid NFT metadata JSON');
     }
 
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+        throw new Errors.MetadataPropertyError('Expected an NFT metadata object');
+    }
     if (!LEGACY_NFT_NAMES[address] && !LEGACY_NFT_IMAGES[address]) {
         assertRequiredMetadataFields(meta);
     }
@@ -33,8 +36,8 @@ async function getTokenURI(cfx, address, tokenId, method) {
         const contract = cfx.Contract({address, abi});
         const tokenURI = await contract[method](tokenId);
         return tokenURI.replace('{id}', tokenId.toString(16).padStart(64, '0'));
-    } catch (e) {
-        throw new Errors.CallNFTContractError(`call contract method ${method}(${tokenId}) occurs ${e.message}`);
+    } catch {
+        throw new Errors.CallNFTContractError('Unable to read NFT token URI from contract');
     }
 }
 
@@ -63,12 +66,14 @@ export function normalizeIpfsURI(rawURI: string, userGateway: string): string {
     return trimmed;
 }
 
-async function getMetadataByURI(tokenURI: string) {
-    try {
-        if (tokenURI.startsWith("{")) {
-            return tokenURI
+async function getMetadataByURI(tokenURI: string, rawURI: string) {
+    if (tokenURI.startsWith('{')) {
+        if (Buffer.byteLength(rawURI, 'utf8') > DEFAULT_SAFE_FETCH_MAX_BYTES) {
+            throw new Errors.QueryNFTMetadataError('Inline NFT metadata exceeds size limit');
         }
-
+        return tokenURI;
+    }
+    try {
         if (tokenURI.startsWith('data:application/json;base64')) {
             const encoded = tokenURI.substring(29);
             const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
@@ -83,10 +88,9 @@ async function getMetadataByURI(tokenURI: string) {
             return decoded.toString();
         }
 
-        const meta = await safeFetch(tokenURI);
-        return meta;
-    } catch (e) {
-        throw new Errors.QueryNFTMetadataError(`request third-party tokenURI ${tokenURI} occurs ${e.message}, try again later`);
+        return await safeFetch(tokenURI);
+    } catch {
+        throw new Errors.QueryNFTMetadataError('Unable to retrieve NFT metadata');
     }
 }
 

@@ -179,7 +179,10 @@ export class NFTPreviewService {
                 }
             }
         } catch (e) {
-            safeAddNFTPreviewExceptionLog('get-localized-name', e);
+            if (!isExpectedNFTBusinessError(e)) {
+                const error = new Errors.QueryNFTLocalNameError('Unable to retrieve localized NFT name');
+                safeAddErrorLog('nft-preview', 'get-localized-name', error).then();
+            }
         }
         return nftName;
     };
