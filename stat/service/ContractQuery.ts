@@ -5,6 +5,7 @@ import {Desensitizer} from "./Desensitizer";
 import {ContractDestroy, TraceCreateContract} from "../model/TraceCreateContract";
 import {ProxyVerify} from "../model/Contract";
 import {Errors} from "./common/LogicError";
+import {formatVerifiedSource} from "./common/verifiedSource";
 import {CONST} from "./common/constant"
 import {SolidityJsonInput, VyperJsonInput} from "@ethereum-sourcify/compilers-types";
 import {
@@ -604,15 +605,9 @@ export class ContractQuery {
             fullyQualifiedName,
         }));
 
-        for (const [key, value] of Object.entries(stdJsonInput.sources)) {
-            stdJsonInput.sources[key].content = (value as any).content;
-        }
-        let sourceCode;
-        if(fullyQualifiedName.startsWith(':')) {
+        const {sourceCode, codeFormat} = formatVerifiedSource(language, stdJsonInput);
+        if (fullyQualifiedName.startsWith(':')) {
             fullyQualifiedName = fullyQualifiedName.substring(1);
-            sourceCode = stdJsonInput.sources[''].content;
-        } else{
-            sourceCode = JSON.stringify(stdJsonInput);
         }
 
         switch (language) {
@@ -649,7 +644,7 @@ export class ContractQuery {
             libraries: compilerSettings?.libraries,
             license: CONST.CONTRACT_LICENSE[licenseType || 1].code,
             constructorArgs: creationBytecode.transformationValues?.constructorArguments,
-            codeFormat: `${language}${sourceCode.startsWith("{") ? "(Json)" : ""}`,
+            codeFormat,
             sourceCode,
             abi: JSON.stringify(abi),
             similarMatchChainId,
@@ -705,7 +700,7 @@ export class ContractQuery {
         const attributes: any[] = ['address', 'name'];
 
         if(withDetail) {
-            attributes.push(...['language', 'sourceCode', 'name', 'abi', 'version', 'evmVersion', 'optimization',
+            attributes.push(...['language', 'codeFormat', 'sourceCode', 'name', 'abi', 'version', 'evmVersion', 'optimization',
                 'runs', 'libraries', 'license', 'constructorArgs', 'similarMatchChainId', 'similarMatchAddress']);
         }
 
