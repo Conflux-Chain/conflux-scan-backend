@@ -205,56 +205,37 @@ export class CensorService {
     }
 
     private async censorNFTs() {
-        let lastUpdatedAt = await NftMeta.sequelize.query(`
-            select * from nft_metadata 
-            where status = ${MetaStatus.SUCCESS} 
-            and censorStatus in(${CENSOR_STATUS.ACCEPT},${CENSOR_STATUS.REJECT},${CENSOR_STATUS.SUSPECT}) 
-            order by updatedAt desc 
-            limit 1
-            `, {type: QueryTypes.SELECT})
-            .then(items => {
-                return items?.length ? items[0]['updatedAt'] : null
-            });
-        if (!lastUpdatedAt) {
-            lastUpdatedAt = await NftMeta.sequelize.query(`
-                select * from nft_metadata 
-                where status = ${MetaStatus.SUCCESS} 
-                order by updatedAt asc 
-                limit 1
-                `, {type: QueryTypes.SELECT})
-                .then(items => {
-                    return items?.length ? items[0]['updatedAt'] : null
-                });
-        }
-        if (!lastUpdatedAt) {
-            return;
-        }
+        const nftMetaArray = await NftMeta.findAll({
+            where: {
+                status: MetaStatus.SUCCESS,
+                censorStatus: {[Op.in]: [CENSOR_STATUS.TO_CENSOR, CENSOR_STATUS.FAIL]},
+            },
+            order: [['updatedAt', 'asc']],
+            limit: this.itemsPerTime.nft,
+            raw: true,
+        });
 
-        const nftMetaArray = await NftMeta.sequelize.query(`
-            select * from nft_metadata 
-            where updatedAt > '${fmtDtUTC(lastUpdatedAt)}' 
-            and status = ${MetaStatus.SUCCESS} and censorStatus in(${CENSOR_STATUS.TO_CENSOR}, ${CENSOR_STATUS.FAIL}) 
-            order by updatedAt asc 
-            limit ${this.itemsPerTime.nft}
-        `, {type: QueryTypes.SELECT});
-        if (!nftMetaArray?.length) {
-            return;
-        }
-
-        for (const nftMeta of nftMetaArray as NftMeta[]) {
-            const {contractId, tokenId, content} = nftMeta;
-            const metaData = JSON.parse(content || "{}");
-            const {name} = metaData;
-
+        for (const nftMeta of nftMetaArray) {
+            const where = {...NftMeta.matchingSnapshot(nftMeta), censorStatus: nftMeta.censorStatus};
+            let metaData;
+            try {
+                metaData = JSON.parse(nftMeta.content);
+            } catch {
+                metaData = null;
+            }
+            const name = metaData?.name;
+            if (typeof name !== 'string') {
+                await NftMeta.update({censorStatus: CENSOR_STATUS.FAIL}, {where});
+                continue;
+            }
             const result = await this.censorWithCache(name);
-
-            const updateNftMetadata = {censorStatus: result.conclusionType, updatedAt: new Date()} as any;
+            const updateNftMetadata: Partial<NftMeta> = {censorStatus: result.conclusionType};
             if (result.conclusionType === CENSOR_STATUS.REJECT || result.conclusionType === CENSOR_STATUS.SUSPECT) {
                 metaData.name = CensorService.mosaicText(name);
                 updateNftMetadata.content = JSON.stringify(metaData);
             }
 
-            await NftMeta.update(updateNftMetadata, {where: {contractId, tokenId}});
+            await NftMeta.update(updateNftMetadata, {where});
         }
     }
 

@@ -81,6 +81,7 @@ test('failed localization keeps the original name without logging upstream detai
     const token = {hex40id: 11, type: 'ERC721'};
     t.mock.method(require('../model/Token').Token, 'findOne', async () => token);
     t.mock.method(require('../service/TokenQuery').TokenQuery, 'detectTokenType', async () => token);
+    t.mock.method(require('../service/nftchecker/NFTIndexer').NftMeta, 'findOne', async () => null);
     const detail = {...metadata, localization, dynamic: true};
     const cfx = {Contract: () => ({tokenURI: async () => JSON.stringify(detail)})};
     const preview = new NFTPreviewService({cfx, ipfsGatewaySync: {}});

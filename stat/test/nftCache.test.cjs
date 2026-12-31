@@ -60,9 +60,9 @@ test('NFT cache consistency in MySQL', {skip: !socketPath}, async t => {
     t.beforeEach(async () => {
         await db.query('DROP TEMPORARY TABLE IF EXISTS nft_metadata');
         await db.query(`CREATE TEMPORARY TABLE nft_metadata (
-        contractId BIGINT, tokenId VARCHAR(78), epochNumber BIGINT, status INT, retry INT DEFAULT 0,
-        errorType INT DEFAULT 0, error TEXT, censorStatus INT DEFAULT 0, uri MEDIUMTEXT, content MEDIUMTEXT,
-        createdAt DATETIME, updatedAt DATETIME, PRIMARY KEY(contractId, tokenId))`);
+            contractId BIGINT, tokenId VARCHAR(78), epochNumber BIGINT, status INT, retry INT DEFAULT 0,
+            errorType INT DEFAULT 0, error TEXT, censorStatus INT DEFAULT 0, uri MEDIUMTEXT, content MEDIUMTEXT,
+            createdAt DATETIME, updatedAt DATETIME, PRIMARY KEY(contractId, tokenId))`);
         await NftMeta.create({...key, epochNumber: 12, status: MetaStatus.SUCCESS, censorStatus: CENSOR_STATUS.ACCEPT,
             uri: 'ipfs://sample', content: JSON.stringify(meta)});
     });
@@ -76,6 +76,17 @@ test('NFT cache consistency in MySQL', {skip: !socketPath}, async t => {
         assert.equal(JSON.parse(row.content).name, 'Two');
         assert.equal(row.status, MetaStatus.SUCCESS);
         assert.equal(row.censorStatus, CENSOR_STATUS.TO_CENSOR);
+    });
+
+    await t.test('static cache misses persist and failed rows recover', async t => {
+        await NftMeta.destroy({where: key});
+        const service = preview(t, () => meta);
+        const params = {contractAddress: contract, tokenId: 42n};
+        await service.getNFTInfo(params);
+        assert.equal((await current()).censorStatus, CENSOR_STATUS.TO_CENSOR);
+        await NftMeta.update({status: MetaStatus.FAILURE, content: null, uri: null}, {where: key});
+        await service.getNFTInfo(params);
+        assert.equal((await current()).status, MetaStatus.SUCCESS);
     });
 
     for (const flag of ['dynamic', 'mutable']) {
@@ -122,5 +133,8 @@ test('NFT cache consistency in MySQL', {skip: !socketPath}, async t => {
         const row = await current();
         assert.equal(JSON.parse(row.content).name, 'Two');
         assert.equal(row.censorStatus, CENSOR_STATUS.TO_CENSOR);
+        reviewer.censorWithCache = async () => ({conclusionType: CENSOR_STATUS.ACCEPT});
+        await reviewer.censorNFTs();
+        assert.equal((await current()).censorStatus, CENSOR_STATUS.ACCEPT);
     });
 });
