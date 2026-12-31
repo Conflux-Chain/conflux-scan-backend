@@ -1,3 +1,4 @@
+import {swaggerStatsMiddleware} from "../../common/swaggerStatsAuth";
 import * as Koa from "koa";
 import {koaSwagger} from "koa2-swagger-ui";
 import {getApiService} from "../ApiServer";
@@ -12,8 +13,6 @@ import {ParameterErrorCode} from "../../stat/service/common/LogicError";
 
 const superagent = require('superagent');
 const yamljs = require('yamljs');
-const swStats = require('swagger-stats');
-const e2k = require('express-to-koa');
 const swsProcessor = require('swagger-stats/lib/swsProcessor.js');
 
 export async function executionTime(ctx, next) {
@@ -90,12 +89,12 @@ export function addSwagger(app: Koa, prefix, swaggerYaml, tld) {
     console.log(`loading swaggerYaml:${swaggerYaml} done`)
     // metrics
     patchStatsLib();
-    app.use(e2k(swStats.getMiddleware({
+    app.use(swaggerStatsMiddleware({
         uriPath: `${prefix}/swagger-stats`,
         hostname: 'OpenApi', // Prevent exposure of server ip
         basePath: prefix,
         swaggerSpec: spec,
-    })));
+    }));
     // swagger
     app.use(
         koaSwagger({
