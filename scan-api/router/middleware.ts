@@ -1,9 +1,8 @@
+import {swaggerStatsMiddleware} from "../../common/swaggerStatsAuth";
 import * as Koa from "koa";
 import { koaSwagger } from "koa2-swagger-ui";
 
 const yamljs = require('yamljs');
-const swStats = require('swagger-stats');
-const e2k = require('express-to-koa');
 
 type AnyObj = Record<string, any>;
 
@@ -21,7 +20,7 @@ interface InitSwaggerStatsOptions {
 
 const registeredSpecs: RegisteredSpec[] = [];
 const registeredYamlPathSet = new Set<string>();
-let swStatsExpressMiddleware: any | null = null;
+let statsMiddleware: Koa.Middleware | null = null;
 const swStatsAttachedApps = new WeakSet<Koa>();
 
 /** 
@@ -65,7 +64,7 @@ export function initSwaggerStatsOnce(
     const basePath = options.basePath ?? '/';
 
     // Create the swStats middleware only once (to avoid duplicate registration with prom-client).
-    if (!swStatsExpressMiddleware) {
+    if (!statsMiddleware) {
         if (registeredSpecs.length === 0) {
             throw new Error(
                 '[swagger-stats] no swagger specs registered. ' +
@@ -74,7 +73,7 @@ export function initSwaggerStatsOnce(
         }
 
         const mergedSpec = mergeSwaggerSpecsForStats(registeredSpecs);
-        swStatsExpressMiddleware = swStats.getMiddleware({
+        statsMiddleware = swaggerStatsMiddleware({
             uriPath,
             hostname, // hide the real hostname
             basePath,
@@ -86,10 +85,9 @@ export function initSwaggerStatsOnce(
         );
     }
 
-    // Can be mounted to multiple Koa apps (reusing the same express middleware)
     for (const app of apps) {
         if (swStatsAttachedApps.has(app)) continue;
-        app.use(e2k(swStatsExpressMiddleware));
+        app.use(statsMiddleware);
         swStatsAttachedApps.add(app);
         console.log('[swagger-stats] attached to one Koa app');
     }
