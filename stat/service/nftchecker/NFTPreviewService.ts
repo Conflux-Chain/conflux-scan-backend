@@ -107,16 +107,19 @@ export class NFTPreviewService {
         forceFlush?: boolean
     }): Promise<NFTInfoType> {
         try {
-            if (!forceFlush) {
-                const cache = await this.getCache(hex40id, String(tokenId));
-                if (cache) {
-                    try {
-                        return await this.buildNFTMeta(
-                            address, method, tokenId, gateway, cache.uri, JSON.parse(cache.content)
-                        );
-                    } catch (e) {
-                        safeAddNFTPreviewExceptionLog('build-cached-metadata', e);
-                    }
+            const cache = await NftMeta.findOne({where: {contractId: hex40id, tokenId: String(tokenId)}, raw: true})
+                .catch(e => {
+                    if (!forceFlush) throw e;
+                    safeAddNFTPreviewExceptionLog('get-metadata-cache', e);
+                    return null;
+                });
+            if (!forceFlush && cache?.status === MetaStatus.SUCCESS && cache.content) {
+                try {
+                    return await this.buildNFTMeta(
+                        address, method, tokenId, gateway, cache.uri, JSON.parse(cache.content)
+                    );
+                } catch (e) {
+                    safeAddNFTPreviewExceptionLog('build-cached-metadata', e);
                 }
             }
 
@@ -124,13 +127,18 @@ export class NFTPreviewService {
 
             replaceMetaAttributes(address, meta);
 
-            if (!isDynamicNFT(meta)) {
-                await this.setCache(hex40id, String(tokenId), rawURI, meta).catch(e => {
+            const nft = await this.buildNFTMeta(address, method, tokenId, gateway, rawURI, meta);
+            if (isDynamicNFT(meta)) {
+                if (cache?.status === MetaStatus.SUCCESS) {
+                    await NftMeta.destroy({where: NftMeta.matchingSnapshot(cache)}).catch(e => {
+                        safeAddNFTPreviewExceptionLog('invalidate-metadata-cache', e);
+                    });
+                }
+            } else {
+                await this.setCache(hex40id, String(tokenId), rawURI, meta, cache).catch(e => {
                     safeAddNFTPreviewExceptionLog('set-metadata-cache', e);
                 });
             }
-
-            const nft = this.buildNFTMeta(address, method, tokenId, gateway, rawURI, meta);
             return nft;
         } catch (e) {
             if (e.code === undefined) {
@@ -187,28 +195,26 @@ export class NFTPreviewService {
         return nftName;
     };
 
-    private async getCache(contractId: number, tokenId: string) {
-        const nftMeta = await NftMeta.findOne({where: {contractId, tokenId}, raw: true});
-        if (!nftMeta || nftMeta.status !== MetaStatus.SUCCESS || !nftMeta.content) {
-            return null;
+    private async setCache(contractId: number, tokenId: string, uri: string, metadata: any, cache: NftMeta | null) {
+        const values = {
+            status: MetaStatus.SUCCESS, retry: 0, errorType: 0, error: '',
+            uri, content: JSON.stringify(metadata)
+        };
+        if (!cache) {
+            await NftMeta.bulkCreate([{contractId, tokenId, epochNumber: 0, ...values}], {ignoreDuplicates: true});
+            return;
         }
-        return nftMeta;
-    }
 
-    private setCache(contractId: number, tokenId: string, uri: string, metadata: any) {
-        return NftMeta.bulkCreate([{
-            contractId: contractId,
-            tokenId,
-            epochNumber: 0,
-            status: MetaStatus.SUCCESS,
-            retry: 0,
-            errorType: 0,
-            error: '',
-            uri,
-            content: JSON.stringify(metadata)
-        }] as NftMeta[], {
-            updateOnDuplicate: ['status', 'retry', 'errorType', 'error', 'uri', 'content', 'updatedAt']
-        });
+        if (cache.status === MetaStatus.PROCESSING || cache.status === MetaStatus.INIT) return;
+        let previousName;
+        try {
+            previousName = JSON.parse(cache.content)?.name;
+        } catch {
+            previousName = undefined;
+        }
+        const review = previousName && previousName === metadata.name
+            ? {} : {censorStatus: CONST.CENSOR_STATUS.TO_CENSOR};
+        await NftMeta.update({...values, ...review}, {where: NftMeta.matchingSnapshot(cache)});
     }
 
     private async getNFTOwnerInfo({address, hex40id, tokenId, type}) {

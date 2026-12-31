@@ -46,6 +46,17 @@ export class NftMeta extends Model<INftMeta> implements INftMeta {
     content: string // content          decoded         ''
     updatedAt?: Date
 
+    static matchingSnapshot({contractId, tokenId, status, updatedAt, content, uri, epochNumber}: INftMeta) {
+        // MySQL DATETIME has second precision and the text collation can ignore case.
+        return {
+            contractId, tokenId, status, updatedAt, epochNumber,
+            [Op.and]: [
+                Sequelize.where(Sequelize.cast(Sequelize.col('content'), 'BINARY'), content),
+                Sequelize.where(Sequelize.cast(Sequelize.col('uri'), 'BINARY'), uri),
+            ],
+        }
+    }
+
     static register(seq: Sequelize) {
         NftMeta.init({
             contractId: {type: DataTypes.BIGINT, allowNull: false},
