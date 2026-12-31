@@ -117,7 +117,8 @@ export async function getSourceCode(ctx) {
     }
 
     let sourceCode = contract.sourceCode
-    if(sourceCode && sourceCode.startsWith("{") && !sourceCode.startsWith("{{")) {
+    const isJson = contract.codeFormat ? contract.codeFormat.endsWith('(Json)') : sourceCode?.startsWith('{');
+    if (isJson && sourceCode && !sourceCode.startsWith('{{')) {
         sourceCode = `{${sourceCode}}`
     }
 
