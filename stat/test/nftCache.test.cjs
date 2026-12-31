@@ -104,6 +104,7 @@ test('NFT cache consistency in MySQL', {skip: !socketPath}, async t => {
     await t.test('failed refresh keeps the last usable content', async t => {
         const before = await current();
         await assert.rejects(refresh(t, () => ({})), {code: 50605});
+        await assert.rejects(refresh(t, () => ({...meta, dynamic: true, image: {}})), {code: 50602});
         assert.deepEqual(await current(), before);
     });
 
@@ -113,9 +114,11 @@ test('NFT cache consistency in MySQL', {skip: !socketPath}, async t => {
             return {...meta, dynamic: true};
         });
         assert.equal(JSON.parse((await current()).content).name, 'ONE');
-        await NftMeta.update({status: MetaStatus.PROCESSING}, {where: key});
-        await refresh(t, () => ({...meta, mutable: true}));
-        assert.equal((await current()).status, MetaStatus.PROCESSING);
+        for (const status of [MetaStatus.INIT, MetaStatus.PROCESSING, MetaStatus.FAILURE]) {
+            await NftMeta.update({status}, {where: key});
+            await refresh(t, () => ({...meta, mutable: true}));
+            assert.equal((await current()).status, status);
+        }
     });
 
     await t.test('a late review cannot mask a newer name', async () => {

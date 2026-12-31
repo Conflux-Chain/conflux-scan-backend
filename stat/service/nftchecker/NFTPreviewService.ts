@@ -127,13 +127,18 @@ export class NFTPreviewService {
 
             replaceMetaAttributes(address, meta);
 
-            if (!isDynamicNFT(meta)) {
+            const nft = await this.buildNFTMeta(address, method, tokenId, gateway, rawURI, meta);
+            if (isDynamicNFT(meta)) {
+                if (cache?.status === MetaStatus.SUCCESS) {
+                    await NftMeta.destroy({where: NftMeta.matchingSnapshot(cache)}).catch(e => {
+                        safeAddNFTPreviewExceptionLog('invalidate-metadata-cache', e);
+                    });
+                }
+            } else {
                 await this.setCache(hex40id, String(tokenId), rawURI, meta, cache).catch(e => {
                     safeAddNFTPreviewExceptionLog('set-metadata-cache', e);
                 });
             }
-
-            const nft = this.buildNFTMeta(address, method, tokenId, gateway, rawURI, meta);
             return nft;
         } catch (e) {
             if (e.code === undefined) {
