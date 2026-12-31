@@ -68,6 +68,7 @@ const VERIFY_RATE_LIMIT_DELAY_MS = 30_000;
 const VERIFY_RATE_LIMIT_MAX_DELAY_MS = 15 * 60_000;
 const VERIFY_RATE_LIMIT_ALERT_AFTER_MS = 5 * 60_000;
 const METHOD_SELECTOR_REGEX = /^0x[0-9a-fA-F]{8}$/;
+const VERIFICATION_ID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function parseVerificationJsonInput(sourceCode: string): any {
     let input: any;
     try {
@@ -1390,6 +1391,9 @@ export class ContractQuery {
     public async checkVerification(
         verificationId: string
     ): Promise<VerificationJob> {
+        if (typeof verificationId !== 'string' || !VERIFICATION_ID_REGEX.test(verificationId)) {
+            throw new Errors.ParameterError('Invalid verification ID');
+        }
         const result = await this._getJsonRequest({
             url: `${this.verifyUrl}/verify/${verificationId}`,
         });
@@ -1451,6 +1455,7 @@ export class ContractQuery {
 
             const response = await superagent
                 .post(url)
+                .redirects(0)
                 .set({
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
@@ -1483,7 +1488,7 @@ export class ContractQuery {
                 return null;
             }
 
-            const response = await superagent
+            const request = superagent
                 .get(url)
                 .set({
                     'Content-Type': 'application/json',
@@ -1491,6 +1496,10 @@ export class ContractQuery {
                     ...headers
                 })
                 .timeout(timeout);
+            if (url.startsWith(`${this.verifyUrl}/`)) {
+                request.redirects(0);
+            }
+            const response = await request;
             return {
                 status: response.status,
                 data: response.body,
@@ -1510,6 +1519,7 @@ export class ContractQuery {
         timeout = 1000 * 30,
         handleError = true,
         proxyUrl = undefined,
+        maxRedirects = undefined,
     }) {
         const proxyAgent = proxyUrl ? new ProxyAgent({getProxyForUrl: () => proxyUrl}) : null;
         try {
@@ -1522,6 +1532,7 @@ export class ContractQuery {
                     ...headers
                 },
                 timeout,
+                maxRedirects,
                 family: 4,
                 ...(proxyUrl !== undefined ? {proxy: false, httpAgent: proxyAgent || undefined, httpsAgent: proxyAgent || undefined} : {}),
             });
@@ -1911,6 +1922,7 @@ export class ContractQuery {
             const url = `${this.verifyUrl}/health`;
             try {
                 await superagent.get(url)
+                    .redirects(0)
                     .timeout({response: 3_000, deadline: 3_000})
                     .then(ack => {
                             if (ack?.text !== "Alive and kicking!") {
@@ -1930,7 +1942,7 @@ export class ContractQuery {
     }
 
     static async listMethodABIBySourcify(hash: string, timeout: number = 3000) {
-        if (!METHOD_SELECTOR_REGEX.test(String(hash || ''))) {
+        if (typeof hash !== 'string' || !METHOD_SELECTOR_REGEX.test(hash)) {
             return [];
         }
 
@@ -1938,6 +1950,7 @@ export class ContractQuery {
             const resp = await ContractQuery._getJsonRequestByAxios({
                 url: `${ConfigInstance.verification.url}/abi/${encodeURIComponent(hash)}`,
                 timeout,
+                maxRedirects: 0,
             });
 
             const {data} = resp || {};
