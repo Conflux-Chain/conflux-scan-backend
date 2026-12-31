@@ -1,3 +1,4 @@
+import {randomBytes} from "crypto";
 import {getApiService} from "../ApiServer";
 import {fixIconUrl} from "./OpenAccountService";
 import {fmtAddr, StatApp} from "../../stat/StatApp";
@@ -214,6 +215,65 @@ export async function getContractCreation(ctx) {
     setBody(ctx, contractCreations)
 }
 
+function verificationInputError(error): string | undefined {
+    if (error?.remoteUrl != null || error?.remoteRespText != null) return;
+    if (error instanceof Errors.ParameterError) return error.message;
+
+    const message = error?.message;
+    if (typeof message !== 'string') return;
+    const version = /^(code format|(?:solc|vyper|fe|EVM) version)(?: required| .* not supported)$/.exec(message);
+    if (version) return `Invalid or missing ${version[1]}`;
+    const param = /^Invalid parameter <(optimizationUsed|runs|optimiz|licenseType)>/.exec(message);
+    if (param) return `Invalid parameter <${param[1]}>`;
+    if (message.startsWith('a matching pair required, libraryname ')) return 'Library name and address must be supplied together';
+}
+
+function logVerificationFailure(error, contractAddress: string, started: number) {
+    const requestId = randomBytes(16).toString('hex');
+    let upstream: string;
+    let contract: string;
+    try {
+        contract = format.hexAddress(contractAddress);
+    } catch {
+        contract = 'invalid';
+    }
+    if (error?.remoteUrl) {
+        try {
+            upstream = new URL(error.remoteUrl).origin;
+        } catch {
+            upstream = 'invalid';
+        }
+    }
+
+    const text = error?.remoteRespText;
+    let details: {customCode?: string; errorId?: string} = {};
+    if (typeof text === 'string' && text.length <= 65536) {
+        try {
+            details = JSON.parse(text) ?? {};
+        } catch {
+            // The verification proxy may return HTML instead of a JSON error.
+        }
+    }
+    const customCode = details.customCode ?? error?.customCode;
+    const frames = typeof error?.stack === 'string'
+        ? error.stack.split('\n').slice(1).map(line => /^\s+at .*?\b([\w.-]+\.[cm]?[jt]s:\d+:\d+)\)?$/.exec(line)?.[1])
+            .filter(Boolean).slice(0, 6)
+        : [];
+    console.error(JSON.stringify({
+        event: 'verifySourcecode failed', timestamp: new Date().toISOString(),
+        requestId, contract, chainId: StatApp.networkId, upstream,
+        durationMs: Date.now() - started,
+        status: Number.isInteger(error?.code) ? error.code : undefined,
+        customCode: typeof customCode === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(customCode)
+            ? customCode : undefined,
+        upstreamErrorId: typeof details.errorId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(details.errorId)
+            ? details.errorId : undefined,
+        responseBytes: typeof text === 'string' ? Buffer.byteLength(text) : undefined,
+        frames,
+    }));
+    return requestId;
+}
+
 export async function verifySourcecode(ctx) {
     const body = ctx.request.body;
 
@@ -240,24 +300,26 @@ export async function verifySourcecode(ctx) {
         ...libraries(body),
     }
 
+    const started = Date.now();
     try {
         const submit: any = await getApiService().contractQuery.verify(input)
 
-        setBody(
-            ctx,
-            submit.message ? submit.message : submit.verificationId,
-            submit.message ? 1 : 0,
-            submit.message ? 'NOTOK' : 'OK'
-        );
+        if (submit.message) {
+            const requestId = logVerificationFailure(submit, input.contractAddress, started);
+            ctx.set('X-Request-ID', requestId);
+            setBody(ctx, 'Business is busy, please try again later', 1, 'NOTOK');
+            return;
+        }
+        setBody(ctx, submit.verificationId, 0, 'OK');
     } catch (error) {
-        const remoteDetails = error?.remoteRespText
-            ? `${error.toString()}, remoteUrl: '${error?.remoteUrl || ''}', remoteRespText: '${error.remoteRespText}'`
-            : error.toString();
-        console.log(
-            `verifySourcecode failed, contract ${input.contractAddress}, remoteUrl ${error?.remoteUrl || 'unknown'}`,
-            error,
-        );
-        setBody(ctx, undefined, 500, remoteDetails);
+        const validation = verificationInputError(error);
+        if (validation) {
+            setBody(ctx, undefined, 500, validation);
+            return;
+        }
+        const requestId = logVerificationFailure(error, input.contractAddress, started);
+        ctx.set('X-Request-ID', requestId);
+        setBody(ctx, undefined, 500, `Contract verification failed, please try again later. Request ID: ${requestId}`);
     }
 }
 
