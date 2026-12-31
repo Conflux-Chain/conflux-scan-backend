@@ -40,11 +40,18 @@ async function checkAccess(t, app, prefix, path) {
     const page = await get('');
     assert.equal(page.url, origin + path + '/');
     assert.match(await page.text(), /<title>swagger-stats<\/title>/);
-    const login = await get('/stats', auth);
+    const login = await get('/stats?fields=apidefs', auth);
     assert.equal(login.status, 200);
+    if (prefix === '/open') {
+        const {apidefs} = await login.json();
+        assert.ok(apidefs['/open/version']);
+        const spec = await (await fetch(origin + '/open/spec')).json();
+        assert.ok(spec.paths['/version']);
+    }
     const cookie = login.headers.get('set-cookie');
     assert.equal(cookie?.match(/path=([^;]+)/i)?.[1], path);
-    const refresh = await get('/stats?fields=timeline', {cookie: cookie.split(';')[0]});
+    const session = {cookie: cookie.split(';')[0]};
+    const refresh = await get('/stats?fields=timeline', session);
     assert.equal(refresh.status, 200);
     const {timeline} = await refresh.json();
     assert.ok(timeline.data[timeline.settings.bucket_current]);
@@ -53,6 +60,10 @@ async function checkAccess(t, app, prefix, path) {
     assert.match(await metrics.text(), /# HELP/);
     const result = await fetchSwaggerMetrics(port, path.slice(1));
     assert.ok(Number.isFinite(result.qps));
+    delete process.env.SWAGGER_STATS_PASSWORD;
+    assert.equal((await get('/stats', session)).status, 403);
+    await assert.rejects(fetchSwaggerMetrics(port, path.slice(1)), /not configured/);
+    process.env.SWAGGER_STATS_PASSWORD = password;
 }
 
 for (const service of ['Scan and Stat', 'OpenAPI']) {
