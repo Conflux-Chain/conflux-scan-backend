@@ -2,6 +2,7 @@ import * as dns from 'dns';
 import * as http from 'http';
 import * as https from 'https';
 import * as net from 'net';
+import {Address4, Address6} from 'ip-address';
 import {URL} from 'url';
 import axios, {AxiosResponse} from 'axios';
 
@@ -14,71 +15,23 @@ export interface SafeFetchOptions {
 const DEFAULT_TIMEOUT_MS = 5000;
 export const DEFAULT_SAFE_FETCH_MAX_BYTES = 1024 * 1024; // 1MB
 
-function ipToLong(ip: string): number {
-    return ip.split('.').reduce((acc, octet) => {
-        return ((acc << 8) + Number.parseInt(octet, 10)) >>> 0;
-    }, 0);
-}
-
-function inIPv4Range(ip: string, start: string, end: string): boolean {
-    const n = ipToLong(ip);
-    return n >= ipToLong(start) && n <= ipToLong(end);
-}
-
-function isPrivateIPv4(ip: string): boolean {
-    return (
-        inIPv4Range(ip, '0.0.0.0', '0.255.255.255') ||            // 0.0.0.0/8
-        inIPv4Range(ip, '10.0.0.0', '10.255.255.255') ||          // RFC1918
-        inIPv4Range(ip, '100.64.0.0', '100.127.255.255') ||       // CGNAT
-        inIPv4Range(ip, '127.0.0.0', '127.255.255.255') ||        // loopback
-        inIPv4Range(ip, '169.254.0.0', '169.254.255.255') ||      // link-local / metadata
-        inIPv4Range(ip, '172.16.0.0', '172.31.255.255') ||        // RFC1918
-        inIPv4Range(ip, '192.168.0.0', '192.168.255.255') ||      // RFC1918
-        inIPv4Range(ip, '224.0.0.0', '255.255.255.255')           // multicast/reserved
-    );
-}
-
-function isPrivateIPv6(ip: string): boolean {
-    const normalized = ip.toLowerCase();
-
-    return (
-        normalized === '::1' ||                   // loopback
-        normalized === '::' ||
-        normalized.startsWith('fc') ||            // fc00::/7
-        normalized.startsWith('fd') ||            // fd00::/8
-        normalized.startsWith('fe80') ||          // link-local
-        normalized.startsWith('::ffff:127.') ||
-        normalized.startsWith('::ffff:10.') ||
-        normalized.startsWith('::ffff:192.168.') ||
-        normalized.startsWith('::ffff:169.254.') ||
-        /^::ffff:172\.(1[6-9]|2\d|3[0-1])\./.test(normalized)
-    );
-}
-
-function isForbiddenIp(ip: string): boolean {
-    const family = net.isIP(ip);
-
-    if (family === 4) return isPrivateIPv4(ip);
-    if (family === 6) return isPrivateIPv6(ip);
-
-    return true;
+function isPublicAddress(ip: string): boolean {
+    switch (net.isIP(ip)) {
+        case 4: return new Address4(ip).isGlobal();
+        case 6: return new Address6(ip).isGlobal();
+        default: return false;
+    }
 }
 
 async function resolvePublicAddresses(hostname: string): Promise<string[]> {
-    const records = await dns.promises.lookup(hostname, {all: true, verbatim: true});
+    const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
+    const addresses = net.isIP(host)
+        ? [host]
+        : (await dns.promises.lookup(host, {all: true, verbatim: true})).map(record => record.address);
 
-    if (!records.length) {
-        throw new Error('host resolution failed');
+    if (!addresses.length || !addresses.every(isPublicAddress)) {
+        throw new Error('expected public host addresses');
     }
-
-    const addresses = records.map(item => item.address);
-
-    for (const addr of addresses) {
-        if (isForbiddenIp(addr)) {
-            throw new Error(`forbidden host ip: ${addr}`);
-        }
-    }
-
     return addresses;
 }
 

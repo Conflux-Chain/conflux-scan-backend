@@ -460,13 +460,13 @@ async function fetchNFTMeta(contract: string, tokenId: string, is1155: boolean, 
         }
         // code refers to LogicError.ts
         const errorType = (e.code && e.code >= 50601 && e.code <= 50605) ? e.code : 50600;
-        console.log(`fetch fail, ${logBasic} ${tokenURI}, ${e.message}`)
+        console.log(`fetch fail, ${logBasic}, ${e.message}`)
         return {uri: tokenURI, content: '', name: '', dynamic: false, error: `${e.message}`, errorType}
     } finally {
         timer && clearTimeout(timer)
     }
 
-    console.log(`ok ${logBasic} ${tokenURI}`)
+    console.log(`ok ${logBasic}`)
     return { uri: tokenURI, content: jsonStr, name, dynamic: isDynamicNFT(json), error: '' }
 }
 
