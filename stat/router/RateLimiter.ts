@@ -120,9 +120,6 @@ export function getClientIP(ctx) {
     if (!ctx) {
         return '-';
     }
-    if (ctx.headers) {
-        return ctx.headers['ali-cdn-real-ip'] || ctx.headers['cf-connecting-ip'] || ctx.request?.ip;
-    }
     return ctx.request?.ip || '~';
 }
 
@@ -153,6 +150,7 @@ export async function checkRate(ctx, next) {
         ctx?.set('paid', paid)
     } catch (e) {
         RateHit.sequelize && RateHit.create({ip, path}).catch()
+        ctx.status = 429;
         ctx.body = {
             code: 429,
             message: `Too many requests, path ${path}. Allow ${burstyLimiter["points"] / pointsToConsume}/s`
